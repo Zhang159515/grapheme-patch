@@ -1,23 +1,5 @@
-# How to Contribute
+# Contributing to Grapheme Patch
 
-We'd love to accept your patches and contributions to this project. There are
-just a few small guidelines you need to follow.
+This fork focuses on JavaScript. Please include a minimal pair of synthetic strings, your runtime version and the method that produced the unexpected result. For historical patches, redact all personal data and preserve the original UTF-16 boundaries in the example.
 
-## Contributor License Agreement
-
-Contributions to this project must be accompanied by a Contributor License
-Agreement. You (or your employer) retain the copyright to your contribution,
-this simply gives us permission to use and redistribute your contributions as
-part of the project. Head over to <https://cla.developers.google.com/> to see
-your current agreements on file or to sign a new one.
-
-You generally only need to submit a CLA once, so if you've already submitted one
-(even if it was for a different project), you probably don't need to do it
-again.
-
-## Code reviews
-
-All submissions, including submissions by project members, require review. We
-use GitHub pull requests for this purpose. Consult
-[GitHub Help](https://help.github.com/articles/about-pull-requests/) for more
-information on using pull requests.
+Edit the uncompressed source, add a regression test under `test/`, then run `npm ci --ignore-scripts`, `npm run build` and `npm test`. Include the rebuilt browser file and standalone demo when changing the engine. Preserve the upstream license and attribution.

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grapheme Patch · 文字补丁实验室</title>
+<style>
+:root{--ink:#182b32;--grey:#52666b;--teal:#006b58;--accent:#c6fa66;--line:#d1dcd7;--paper:#fff;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f3f6f2;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+main,header>div{max-width:1060px;margin:auto;padding:0 30px}header{background:#143237;color:white}header>div,nav,.row,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header>div,.row{justify-content:space-between}header>div{height:62px}
+.brand{font:700 17px var(--mono);letter-spacing:-.5px;display:flex;align-items:center;gap:12px}.icon{display:grid;place-items:center;background:var(--accent);color:var(--ink);width:31px;height:31px;border-radius:8px;font:700 18px var(--mono)}.tiny{font:12px var(--mono);letter-spacing:.4px}
+h1{font-size:clamp(28px,4.2vw,44px);line-height:1.2;letter-spacing:-1.5px;margin:36px 0 10px}h2{font-size:16px;margin:0}.sub{margin:0 0 22px;color:var(--grey)}
+button{border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:14px;padding:7px 14px;cursor:pointer}button:hover{border-color:#418673}button[aria-pressed=true],.primary{background:#13433f;color:white;border-color:#13433f}button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #2c9d82;outline-offset:2px}
+nav{margin-bottom:15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.box{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0;margin-bottom:15px}.box label{font-weight:650}.muted{color:var(--grey);font-size:13px;font-weight:400}
+textarea{resize:vertical;width:100%;min-height:78px;border:0;border-top:1px solid #e0e8e4;margin:10px 0 0;padding:12px 2px 4px;background:none;color:var(--ink);font:17px/1.6 inherit;font-family:inherit;font-size:17px;line-height:1.6}
+#diff{font-size:23px;line-height:1.9;margin:13px 0;white-space:pre-wrap;overflow-wrap:anywhere}ins,del{border-radius:5px;padding:3px 4px}ins{color:#005842;background:#d3f4d9;text-decoration:underline;text-underline-offset:6px}del{background:#ffe6dc;color:#973924;text-decoration-thickness:1px}.switch{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--grey)}
+input{accent-color:var(--teal);width:16px;height:16px}details{border-top:1px solid #e0e8e4;padding-top:12px}summary{cursor:pointer;color:var(--teal);font-size:14px}pre{font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:255px;overflow:auto;background:#153238;color:#defae6;padding:15px;border-radius:8px}
+#status{background:#e6f6ec;border-radius:8px;color:#00644a;padding:12px 14px;margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}#status.error{background:#fff0e7;color:#94391a}.tools{margin-top:8px}footer{padding:3px 0 36px;font-size:13px;color:var(--grey)}#stats{color:var(--grey);letter-spacing:0}
+@media(max-width:675px){.grid{display:block}main,header>div{padding:0 15px}.box{padding:15px}.brand{font-size:15px}h1{margin-top:26px}.tiny{font-size:11px}nav{gap:6px}button{padding:7px 10px}#diff{font-size:20px}}
+</style>
+<header><div><span class="brand"><span class="icon" aria-hidden="true">±</span>Grapheme Patch</span><span class="tiny">JS &nbsp; / &nbsp; 本地运行</span></div></header>
+<main>
+<h1>一个表情，改了几处？</h1>
+<p class="sub">试着替换肤色、旗帜或组合重音，再把补丁应用到另一份文本，看看冲突发生在哪一段。</p>
+<nav aria-label="示例"><button data-i="0">表情与肤色</button><button data-i="1">重音与旗帜</button><button data-i="2">生僻汉字</button><button data-i="3">多人编辑冲突</button></nav>
+<div class="grid">
+<section class="box"><div class="row"><label for="before">修改前</label><span class="muted" id="n1"></span></div>
+<textarea id="before" maxlength="12000" rows="2" spellcheck="false"></textarea></section>
+<section class="box"><div class="row"><label for="after">修改后</label><span class="muted" id="n2"></span></div>
+<textarea id="after" maxlength="12000" rows="2" spellcheck="false"></textarea></section>
+</div>
+<section class="box">
+<div class="row"><h2>差异预览</h2><label class="switch"><input type="checkbox" id="cluster" checked>按完整字素比较</label></div>
+<div id="diff" aria-live="polite"></div>
+<details><summary id="stats"></summary><pre id="wire"></pre><button id="copy">复制补丁</button></details>
+</section>
+<section class="box"><div class="row"><label for="current">接收方当前文本</label><span class="muted">可直接修改，模拟其他人的编辑</span></div>
+<textarea id="current" rows="2" maxlength="12000" spellcheck="false"></textarea>
+<div class="tools"><button class="primary" id="apply">严格应用补丁</button><button id="reset">恢复为修改前</button></div>
+<div id="status" aria-live="polite"></div></section>
+<footer>全部计算在浏览器中完成。严格模式逐段核对补丁覆盖的内容。未覆盖的区域可以保留接收方已有的修改。</footer>
+</main>
+<script src="../javascript/diff_match_patch.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const engine = new diff_match_patch();
+engine.Diff_Timeout = 0.25;
+const samples = [
+  ['早班交接 👩🏻‍💻 已完成 👍🏻','早班交接 👩🏽‍💻 已完成 👍🏽'],
+  ['Café · 巴黎 🇫🇷   →   东京 🇯🇵','Cafe\u0301 · 巴黎 🇫🇷   →   京都 🇯🇵'],
+  ['𠮷野家旁边的书店，周六见。','吉野家旁边的书店，周日见。'],
+  ['请在周一上午完成提交。所有章节都需要附上原始数据与完整图表。联系人是小王。',
+   '请在周三上午完成提交。所有章节都需要附上原始数据与完整图表。联系人是小李。',
+   '请在周一上午完成提交。所有章节都需要附上原始数据与完整图表。联系人是小刘。']
+];
+const segmenter = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh',{granularity:'grapheme'});
+if (!segmenter) $("cluster").checked = false;
+if (!segmenter) $('cluster').disabled = true;
+let wire;
+function status(text, error=false) {
+  $('status').textContent = text;
+  $('status').className = error ? 'error' : '';
+}
+function apply() {
+  if (wire === null) return;
+  const result = engine.patch_applyExact(engine.patch_fromText(wire),$('current').value);
+  if (result.ok) status('应用成功  ·  ' + (result.text || '（空文本）'));
+  else status('第 ' + (result.index+1) + ' 段冲突  ·  UTF-16 偏移 ' + result.offset + '  ·  已完整保留接收方原文。',true);
+}
+function update() {
+  const a=$('before').value,b=$('after').value;
+  $('diff').replaceChildren();
+  $('copy').textContent='复制补丁';
+  try {
+    [a,b].forEach((text,i) => {
+      $('n'+(i+1)).textContent = (segmenter ? Array.from(segmenter.segment(text)).length+' 个字素  ·  ' : '') + text.length+' UTF-16 单元';
+    });
+    const diff = $('cluster').checked ? engine.diff_graphemes(a,b) : engine.diff_main(a,b);
+    for (const [op,value] of diff) {
+      const span = document.createElement(op === 0 ? 'span' : op === 1 ? 'ins' : 'del');
+      span.textContent = value;
+      $('diff').append(span);
+    }
+    const patches = engine.patch_make(a,diff);
+    wire = engine.patch_toText(patches);
+    $('wire').textContent = wire || '（无修改）';
+    $('stats').textContent = '查看补丁原文  ·  '+patches.length+' 段  ·  '+new TextEncoder().encode(wire).length+' 字节';
+    $('copy').disabled = !wire;
+    apply();
+  } catch (error) {
+    wire = null;
+    $('stats').textContent = '无法生成补丁';
+    $('wire').textContent = '';
+    $('copy').disabled = true;
+    status(error.message, true);
+  }
+}
+function choose(i) {
+  const [a,b,c]=samples[i];
+  $('before').value=a; $('after').value=b; $('current').value=c===undefined?a:c;
+  document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-pressed', String(Number(button.dataset.i)===i)));
+  update();
+}
+$('before').oninput = () => { $('current').value = $('before').value; update(); };
+$('after').oninput = $('cluster').onchange = update;
+$('current').oninput = () => status('点击“严格应用补丁”检查当前版本。');
+$('apply').onclick = apply;
+$('reset').onclick = () => { $('current').value = $('before').value; apply(); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(wire); $('copy').textContent='已复制'; }
+  catch (_) { const r=document.createRange(); r.selectNodeContents($('wire')); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); $('copy').textContent='已选中，请手动复制'; }
+};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>choose(Number(b.dataset.i)));
+choose(0);
+</script>
+</html>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 266" width="900" height="266" role="img" aria-labelledby="title desc">
+<title id="title">Grapheme Patch · Two edits, one decision</title>
+<desc id="desc">If a second edit conflicts with the recipient's text, the first edit is rolled back too.</desc>
+<rect width="900" height="266" rx="16" fill="#133237"/>
+<g font-family="system-ui, sans-serif">
+<rect x="34" y="30" width="41" height="41" rx="10" fill="#c6fa66"/>
+<text x="54.5" y="60" fill="#133237" font-size="28" text-anchor="middle" font-weight="700">±</text>
+<text x="90" y="60" font-size="32" fill="#fff" font-weight="700" letter-spacing="-.9">Grapheme Patch</text>
+<text x="865" y="56" font-size="15" text-anchor="end" fill="#c6fa66" letter-spacing="2">JAVASCRIPT  /  UTF-16</text>
+<path d="M34 92H866" stroke="#466569"/>
+<g font-size="16" fill="#b4d0cc">
+<text x="35" y="129">Proposed</text><text x="35" y="178">On disk</text><text x="35" y="228">Result</text></g>
+<g font-family="ui-monospace,Consolas,monospace" font-size="21" fill="#f6fbfb">
+<text x="177" y="130">Mon → Wed</text><text x="424" y="130">Kai → Lin</text>
+<text x="177" y="179">Mon</text><text x="424" y="179" fill="#ffbfa6">Sam</text>
+<rect x="159" y="199" width="421" height="42" rx="7" fill="#24484d"/>
+<text x="177" y="228">Mon</text><text x="424" y="228">Sam</text>
+</g>
+<g font-size="17"><text x="637" y="129" fill="#b4d0cc">2 edits</text><text x="637" y="178" fill="#ffbfa6">Conflict at edit 2</text><text x="637" y="228" fill="#c6fa66" font-weight="600">Original text kept</text></g>
+</g></svg>

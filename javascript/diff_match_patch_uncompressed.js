@@ -17,6 +17,9 @@
  */
 
 /**
+ * Modified in the Grapheme Patch fork. JavaScript diff boundaries, patch
+ * serialization, grapheme segmentation and strict replay are maintained here.
+ *
  * @fileoverview Computes the difference between two texts to create a patch.
  * Applies the patch onto another text, allowing for errors.
  * @author fraser@google.com (Neil Fraser)
@@ -56,6 +59,102 @@ var diff_match_patch = function() {
 
 //  DIFF FUNCTIONS
 
+function insidePair(text, offset) {
+  var left = text.charCodeAt(offset - 1);
+  var right = text.charCodeAt(offset);
+  return left >= 0xd800 && left <= 0xdbff &&
+         right >= 0xdc00 && right <= 0xdfff;
+}
+
+function needsRepair(diffs) {
+  return diffs.some(function(diff) {
+    return /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(diff[1]);
+  });
+}
+
+// A shared half of a surrogate pair is an invalid equality. Move that unit
+// into BOTH adjacent edit streams. Rebuild just the runs between the intact
+// equalities, without guessing or replacing the user's original characters.
+function repairPairs(diffs) {
+  if (!needsRepair(diffs)) return diffs;
+  var out = [];
+  var old = '', next = '';
+  function add(type, value) {
+    if (!value) return;
+    var prev = out[out.length - 1];
+    if (prev && prev[0] == type) prev[1] += value;
+    else out.push(new diff_match_patch.Diff(type, value));
+  }
+  function flush() {
+    if (old == next) add(DIFF_EQUAL, old);
+    else {
+      add(DIFF_DELETE, old);
+      add(DIFF_INSERT, next);
+    }
+    old = next = '';
+  }
+  diffs.forEach(function(diff) {
+    var value = diff[1];
+    if (diff[0] == DIFF_DELETE) old += value;
+    else if (diff[0] == DIFF_INSERT) next += value;
+    else {
+      if (/^[\uDC00-\uDFFF]/.test(value)) {
+        old += value[0];
+        next += value[0];
+        value = value.slice(1);
+      }
+      var cut = value.length - (/[\uD800-\uDBFF]$/.test(value) ? 1 : 0);
+      if (cut) {
+        flush();
+        add(DIFF_EQUAL, value.slice(0, cut));
+      }
+      old += value.slice(cut);
+      next += value.slice(cut);
+    }
+  });
+  flush();
+  diffs.length = 0;
+  out.forEach(function(item) { diffs.push(item); });
+  return diffs;
+}
+
+/**
+ * Compare user-visible characters with the existing diff engine. Encode one
+ * grapheme as one BMP token so that the recursive diff cannot cut it in half.
+ * Results still hold the original, unnormalized strings and UTF-16 lengths.
+ */
+diff_match_patch.prototype.diff_graphemes = function(before, after) {
+  if (typeof Intl == 'undefined' || !Intl.Segmenter) {
+    throw new Error('diff_graphemes requires Intl.Segmenter');
+  }
+  var segmenter = new Intl.Segmenter(undefined, {granularity: 'grapheme'});
+  var ids = new Map();
+  var table = [];
+  function encode(text) {
+    var chars = [];
+    for (var part of segmenter.segment(text)) {
+      var value = part.segment;
+      if (!ids.has(value)) {
+        var id = ids.size;
+        if (id >= 0xd800) id += 0x800;  // Never emit a surrogate token.
+        if (id > 0xffff) {
+          throw new RangeError('More than 63,488 distinct graphemes');
+        }
+        table[id] = value;
+        ids.set(value, String.fromCharCode(id));
+      }
+      chars.push(ids.get(value));
+    }
+    return chars.join('');
+  }
+  return this.diff_main(encode(before), encode(after), false).map(function(d) {
+    var parts = [];
+    for (var i = 0; i < d[1].length; i++) parts.push(table[d[1].charCodeAt(i)]);
+    return new diff_match_patch.Diff(d[0], parts.join(''));
+  });
+};
+
+
 
 /**
  * The data structure representing a diff is an array of tuples:
@@ -74,8 +173,8 @@ var DIFF_EQUAL = 0;
  * @constructor
  */
 diff_match_patch.Diff = function(op, text) {
-  this[0] = op;
-  this[1] = text;
+  // Return real arrays, as in the original npm package.
+  return [op, text];
 };
 
 diff_match_patch.Diff.prototype.length = 2;
@@ -104,6 +203,9 @@ diff_match_patch.Diff.prototype.toString = function() {
  */
 diff_match_patch.prototype.diff_main = function(text1, text2, opt_checklines,
     opt_deadline) {
+  // Recursive calls can contain arbitrary 16-bit line IDs or partial text.
+  // Only repair boundaries once both original strings have been restored.
+  var outer = typeof opt_deadline == 'undefined';
   // Set a deadline by which time the diff must be complete.
   if (typeof opt_deadline == 'undefined') {
     if (this.Diff_Timeout <= 0) {
@@ -154,8 +256,8 @@ diff_match_patch.prototype.diff_main = function(text1, text2, opt_checklines,
   if (commonsuffix) {
     diffs.push(new diff_match_patch.Diff(DIFF_EQUAL, commonsuffix));
   }
-  this.diff_cleanupMerge(diffs);
-  return diffs;
+  this.diff_cleanupMerge(diffs, true);
+  return outer ? repairPairs(diffs) : diffs;
 };
 
 
@@ -863,6 +965,7 @@ diff_match_patch.prototype.diff_cleanupSemantic = function(diffs) {
     }
     pointer++;
   }
+  repairPairs(diffs);
 };
 
 
@@ -989,6 +1092,7 @@ diff_match_patch.prototype.diff_cleanupSemanticLossless = function(diffs) {
     }
     pointer++;
   }
+  repairPairs(diffs);
 };
 
 // Define some regex patterns for matching boundaries.
@@ -1076,6 +1180,7 @@ diff_match_patch.prototype.diff_cleanupEfficiency = function(diffs) {
   if (changes) {
     this.diff_cleanupMerge(diffs);
   }
+  repairPairs(diffs);
 };
 
 
@@ -1084,7 +1189,7 @@ diff_match_patch.prototype.diff_cleanupEfficiency = function(diffs) {
  * Any edit section can move as long as it doesn't cross an equality.
  * @param {!Array.<!diff_match_patch.Diff>} diffs Array of diff tuples.
  */
-diff_match_patch.prototype.diff_cleanupMerge = function(diffs) {
+diff_match_patch.prototype.diff_cleanupMerge = function(diffs, internal) {
   // Add a dummy entry at the end.
   diffs.push(new diff_match_patch.Diff(DIFF_EQUAL, ''));
   var pointer = 0;
@@ -1202,8 +1307,9 @@ diff_match_patch.prototype.diff_cleanupMerge = function(diffs) {
   }
   // If shifts were made, the diff needs reordering and another shift sweep.
   if (changes) {
-    this.diff_cleanupMerge(diffs);
+    this.diff_cleanupMerge(diffs, true);
   }
+  if (!internal) repairPairs(diffs);
 };
 
 
@@ -1349,6 +1455,7 @@ diff_match_patch.prototype.diff_levenshtein = function(diffs) {
  * @return {string} Delta text.
  */
 diff_match_patch.prototype.diff_toDelta = function(diffs) {
+  if (needsRepair(diffs)) diffs = repairPairs(diffs.slice());
   var text = [];
   for (var x = 0; x < diffs.length; x++) {
     switch (diffs[x][0]) {
@@ -1596,6 +1703,42 @@ diff_match_patch.prototype.match_alphabet_ = function(pattern) {
 
 //  PATCH FUNCTIONS
 
+/**
+ * Apply rolling hunks at their recorded UTF-16 positions, or return the
+ * original string and first conflicting hunk. This checks local context,
+ * not document identity. A pure insertion can have no source context.
+ */
+diff_match_patch.prototype.patch_applyExact = function(patches, text) {
+  var result = text;
+  function conflict(index, offset, reason) {
+    return {ok: false, text: text, index: index, offset: offset, reason: reason};
+  }
+  for (var i = 0; i < patches.length; i++) {
+    var p = patches[i];
+    var at = p.start2;
+    if (!Number.isSafeInteger(at) || at < 0 || at > result.length) {
+      return conflict(i, at, 'offset');
+    }
+    if (!Array.isArray(p.diffs) || p.diffs.some(function(d) {
+      return !d || (d[0] !== 0 && d[0] !== 1 && d[0] !== -1) ||
+             typeof d[1] !== 'string';
+    })) return conflict(i, at, 'operation');
+    var source = this.diff_text1(p.diffs);
+    var target = this.diff_text2(p.diffs);
+    if (source.length !== p.length1 || target.length !== p.length2) {
+      return conflict(i, at, 'length');
+    }
+    if (insidePair(result, at) || insidePair(result, at + source.length) ||
+        /[\uD800-\uDFFF]/u.test(target)) {
+      return conflict(i, at, 'unicode');
+    }
+    if (!result.startsWith(source, at)) return conflict(i, at, 'context');
+    result = result.slice(0, at) + target + result.slice(at + source.length);
+  }
+  return {ok: true, text: result};
+};
+
+
 
 /**
  * Increase the context until it is unique,
@@ -1627,13 +1770,16 @@ diff_match_patch.prototype.patch_addContext_ = function(patch, text) {
   padding += this.Patch_Margin;
 
   // Add the prefix.
-  var prefix = text.substring(patch.start2 - padding, patch.start2);
+  var left = patch.start2 - padding;
+  if (insidePair(text, left)) left--;
+  var prefix = text.substring(left, patch.start2);
   if (prefix) {
     patch.diffs.unshift(new diff_match_patch.Diff(DIFF_EQUAL, prefix));
   }
   // Add the suffix.
-  var suffix = text.substring(patch.start2 + patch.length1,
-                              patch.start2 + patch.length1 + padding);
+  var right = patch.start2 + patch.length1 + padding;
+  if (insidePair(text, right)) right++;
+  var suffix = text.substring(patch.start2 + patch.length1, right);
   if (suffix) {
     patch.diffs.push(new diff_match_patch.Diff(DIFF_EQUAL, suffix));
   }
@@ -1702,6 +1848,7 @@ diff_match_patch.prototype.patch_make = function(a, opt_b, opt_c) {
     throw new Error('Unknown call format to patch_make.');
   }
 
+  if (needsRepair(diffs)) diffs = repairPairs(diffs.slice());
   if (diffs.length === 0) {
     return [];  // Get rid of the null case.
   }
@@ -2024,8 +2171,10 @@ diff_match_patch.prototype.patch_splitMax = function(patches) {
           bigpatch.diffs.shift();
         } else {
           // Deletion or equality.  Only take as much as we can stomach.
-          diff_text = diff_text.substring(0,
-              patch_size - patch.length1 - this.Patch_Margin);
+          var limit = patch_size - patch.length1 - this.Patch_Margin;
+          if (insidePair(diff_text, limit)) limit--;
+          if (!limit) break;
+          diff_text = diff_text.substring(0, limit);
           patch.length1 += diff_text.length;
           start1 += diff_text.length;
           if (diff_type === DIFF_EQUAL) {
@@ -2045,11 +2194,14 @@ diff_match_patch.prototype.patch_splitMax = function(patches) {
       }
       // Compute the head context for the next patch.
       precontext = this.diff_text2(patch.diffs);
-      precontext =
-          precontext.substring(precontext.length - this.Patch_Margin);
+      var begin = precontext.length - this.Patch_Margin;
+      if (insidePair(precontext, begin)) begin++;
+      precontext = precontext.substring(begin);
       // Append the end context for this patch.
-      var postcontext = this.diff_text1(bigpatch.diffs)
-                            .substring(0, this.Patch_Margin);
+      var remaining = this.diff_text1(bigpatch.diffs);
+      var end = this.Patch_Margin;
+      if (insidePair(remaining, end)) end--;
+      var postcontext = remaining.substring(0, end);
       if (postcontext !== '') {
         patch.length1 += postcontext.length;
         patch.length2 += postcontext.length;
@@ -2069,16 +2221,73 @@ diff_match_patch.prototype.patch_splitMax = function(patches) {
 
 
 /**
+ * Rehydrate saved JS patches after JSON has removed their prototype. Legacy
+ * diff-match-patch 1.0.5 could record half of a character at an outer edge.
+ * Use only the supplied revision to recover missing context. Never fill in
+ * unknown code units by guessing.
+ */
+diff_match_patch.prototype.patch_fromJSON = function(saved, base) {
+  var values = typeof saved == 'string' ? JSON.parse(saved) : saved;
+  if (!Array.isArray(values)) throw new TypeError('Expected a patch array');
+  if (base !== undefined && typeof base != 'string') {
+    throw new TypeError('Expected the original text');
+  }
+  var patches = [];
+  for (var i = 0; i < values.length; i++) {
+    var value = values[i];
+    if (!value || !Array.isArray(value.diffs) ||
+        ![value.start1, value.start2, value.length1, value.length2].every(
+            function(n) { return Number.isSafeInteger(n) && n >= 0; }) ||
+        value.diffs.some(function(d) {
+          return !d || ![-1, 0, 1].includes(d[0]) || typeof d[1] != 'string';
+        })) throw new TypeError('Invalid patch at index ' + i);
+    var p = this.patch_deepCopy([value])[0];
+    var at = p.start2;
+    var source = this.diff_text1(p.diffs);
+    var target = this.diff_text2(p.diffs);
+    if (p.length1 !== source.length || p.length2 !== target.length) {
+      throw new RangeError('Incorrect patch lengths at index ' + i);
+    }
+    if (base !== undefined) {
+      if (at > base.length || !base.startsWith(source, at)) {
+        throw new Error('Source conflict at patch ' + i);
+      }
+      var end = at + source.length;
+      if (insidePair(base, at)) {
+        if (p.start1 < 1) throw new RangeError('Invalid start at patch ' + i);
+        p.diffs.unshift([DIFF_EQUAL, base[at - 1]]);
+        p.start1--;
+        p.start2--;
+        p.length1++;
+        p.length2++;
+      }
+      if (insidePair(base, end)) {
+        p.diffs.push([DIFF_EQUAL, base[end]]);
+        p.length1++;
+        p.length2++;
+      }
+      base = base.slice(0, at) + target + base.slice(end);
+    }
+    repairPairs(p.diffs);
+    if (p.diffs.some(function(d) { return /[\uD800-\uDFFF]/u.test(d[1]); })) {
+      throw new Error('Incomplete Unicode at patch ' + i + '. Check the original text.');
+    }
+    patches.push(p);
+  }
+  return patches;
+};
+
+
+/**
  * Take a list of patches and return a textual representation.
  * @param {!Array.<!diff_match_patch.patch_obj>} patches Array of Patch objects.
  * @return {string} Text representation of patches.
  */
 diff_match_patch.prototype.patch_toText = function(patches) {
-  var text = [];
-  for (var x = 0; x < patches.length; x++) {
-    text[x] = patches[x];
-  }
-  return text.join('');
+  if (patches.some(function(p) {
+    return !(p instanceof diff_match_patch.patch_obj);
+  })) patches = this.patch_fromJSON(patches);
+  return patches.join('');
 };
 
 

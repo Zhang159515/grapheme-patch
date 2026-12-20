@@ -1,0 +1,16 @@
+{
+  "name": "@zhang159515/grapheme-patch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unicode-safe JavaScript diff and patch with grapheme comparisons and atomic conflict reporting",
+  "license": "Apache-2.0",
+  "repository": "github:Zhang159515/grapheme-patch",
+  "main": "index.js",
+  "files": ["index.js", "javascript/diff_match_patch*.js", "AUTHORS", "docs/replay.svg", "demos/grapheme.html", "UPSTREAM.md", "CONTRIBUTING.md"],
+  "engines": {"node": ">=18"},
+  "scripts": {
+    "test": "node --test test/*.test.cjs",
+    "build": "terser javascript/diff_match_patch_uncompressed.js -c -m --comments /Copyright/ -o javascript/diff_match_patch.js && node scripts/build-demo.cjs"
+  },
+  "devDependencies": {"terser": "5.51.4"}
+}

@@ -1,41 +1,74 @@
-The Diff Match and Patch libraries offer robust algorithms to perform the
-operations required for synchronizing plain text.
+<p align="center">
+  <img src="docs/replay.svg" width="900" alt="Grapheme Patch. If the second edit conflicts, strict replay keeps the original text.">
+</p>
 
-1. Diff:
-   * Compare two blocks of plain text and efficiently return a list of differences.
-   * [Diff Demo](https://neil.fraser.name/software/diff_match_patch/demos/diff.html)
-2. Match:
-   * Given a search string, find its best fuzzy match in a block of plain text. Weighted for both accuracy and location.
-   * [Match Demo](https://neil.fraser.name/software/diff_match_patch/demos/match.html)
-3. Patch:
-   * Apply a list of patches onto plain text. Use best-effort to apply patch even when the underlying text doesn't match.
-   * [Patch Demo](https://neil.fraser.name/software/diff_match_patch/demos/patch.html)
+# Grapheme Patch
 
-Originally built in 2006 to power Google Docs, this library is now available in C++, C#, Dart, Java, JavaScript, Lua, Objective C, and Python.
+Compare visible characters, export old revision histories and apply text edits atomically in JavaScript.
 
-### Reference
+[Try the offline demo](#try-it) · [Recover saved patches](#recover-saved-patches) · [Test cases](test) · [中文说明](README.zh-CN.md) · [Report a problem](https://github.com/Zhang159515/grapheme-patch/issues/new)
 
-* [API](https://github.com/google/diff-match-patch/wiki/API) - Common API across all languages.
-* [Line or Word Diffs](https://github.com/google/diff-match-patch/wiki/Line-or-Word-Diffs) - Less detailed diffs.
-* [Plain Text vs. Structured Content](https://github.com/google/diff-match-patch/wiki/Plain-Text-vs.-Structured-Content) - How to deal with data like XML.
-* [Unidiff](https://github.com/google/diff-match-patch/wiki/Unidiff) - The patch serialization format.
-* [Support](https://groups.google.com/forum/#!forum/diff-match-patch) - Newsgroup for developers.
+A maintenance fork of [Google’s archived diff-match-patch](https://github.com/google/diff-match-patch/tree/62f2e689f498f9c92dbc588c58750addec9b1654). Changes cover JavaScript only. The original ports and [reference notes](UPSTREAM.md) remain available.
 
-### Languages
-Although each language port of Diff Match Patch uses the same API, there are some language-specific notes.
+## What changes
 
-* [C++](https://github.com/google/diff-match-patch/wiki/Language:-Cpp)
-* [C#](https://github.com/google/diff-match-patch/wiki/Language:-C%23)
-* [Dart](https://github.com/google/diff-match-patch/wiki/Language:-Dart)
-* [Java](https://github.com/google/diff-match-patch/wiki/Language:-Java)
-* [JavaScript](https://github.com/google/diff-match-patch/wiki/Language:-JavaScript)
-* [Lua](https://github.com/google/diff-match-patch/wiki/Language:-Lua)
-* [Objective-C](https://github.com/google/diff-match-patch/wiki/Language:-Objective-C)
-* [Python](https://github.com/google/diff-match-patch/wiki/Language:-Python)
+| Input | Original JavaScript | This fork |
+| --- | --- | --- |
+| Replace 🅱 with 🅰 | Patch export throws `URIError` | A patch that round-trips |
+| Remove the last `a` in `🧮 **a` | The context starts inside the emoji | Context includes the full pair |
+| Change 👩🏻‍💻 to 👩🏽‍💻 | A code-unit diff may split the visible character | `diff_graphemes` returns a complete deletion and insertion |
+| A collaborator changed the second hunk | Fuzzy replay can apply individual hunks | `patch_applyExact` returns the original on any conflict |
 
-A standardized speed test tracks the [relative performance of diffs](https://docs.google.com/spreadsheets/d/1zpZccuBpjMZTvL1nGDMKJc7rWL_m_drF4XKOJvB27Kc/edit#gid=0) in each language.
+See [upstream #59](https://github.com/google/diff-match-patch/issues/59), [#68](https://github.com/google/diff-match-patch/issues/68) and [#149](https://github.com/google/diff-match-patch/issues/149).
 
-### Algorithms
-This library implements [Myer's diff algorithm](https://neil.fraser.name/writing/diff/myers.pdf) which is generally considered to be the best general-purpose diff. A layer of [pre-diff speedups and post-diff cleanups](https://neil.fraser.name/writing/diff/) surround the diff algorithm, improving both performance and output quality.
+## Try it
 
-This library also implements a [Bitap matching algorithm](https://neil.fraser.name/writing/patch/bitap.ps) at the heart of a [flexible matching and patching strategy](https://neil.fraser.name/writing/patch/).
+Save the [single HTML file](docs/index.html) with GitHub’s **Download raw file** button and open it in a browser. You can also open `demos/grapheme.html` in a local checkout. Try the fourth preset to see the second edit fail, then restore the original. All processing stays local.
+
+For Node.js, run this inside the checkout. There are no runtime dependencies.
+
+```js
+const DiffMatchPatch = require('.');
+const dmp = new DiffMatchPatch();
+const before = 'Review 👩🏻‍💻';
+const after = 'Review 👩🏽‍💻';
+const diff = dmp.diff_graphemes(before, after);
+const wire = dmp.patch_toText(dmp.patch_make(before, diff));
+const result = dmp.patch_applyExact(dmp.patch_fromText(wire), before);
+console.log(result); // { ok: true, text: 'Review 👩🏽‍💻' }
+```
+
+In another project, install a checkout with `npm install ./grapheme-patch` and import `@zhang159515/grapheme-patch`. The package is distributed from source.
+
+## Recover saved patches
+
+Persisting patch objects in JSON loses their methods. An old patch can also store just half an emoji at the boundary of a hunk. Both appear in real revision workflows. See [Joplin’s revision model](https://github.com/laurent22/joplin/blob/dev/packages/lib/models/Revision.ts) for an example of text and JSON storage.
+
+```js
+const saved = JSON.stringify(dmp.patch_make(before, after));
+const restored = dmp.patch_fromJSON(saved, before);
+console.log(dmp.patch_toText(restored));
+```
+
+`patch_fromJSON` accepts a JSON string or parsed array. It restores patch methods, checks lengths and joins split surrogate pairs. Supply the original revision for clipped outer context. Missing context or conflicting source text raises an error. See [fixtures from the legacy format](test/revisions.test.cjs).
+
+## Choose an API
+
+- `diff_main` keeps the classic interface. On well-formed strings, it repairs boundaries between the two code units of a surrogate pair.
+- `diff_graphemes` uses `Intl.Segmenter` and supports up to 63,488 distinct clusters per comparison. Text remains unnormalized. Pass the resulting tuples directly into `patch_make(before, diff)`.
+- `patch_applyExact` checks each hunk at its rolling `start2` offset. A conflict returns `{ok:false, text, index, offset, reason}`. The index and UTF-16 offset start at zero. A successful result means the recorded contexts matched. Uncovered text can still differ, and pure insertions can have no source context. Use a revision ID when the whole document must match.
+- `patch_apply` retains the original fuzzy behavior and returns per-hunk flags. Check them before using the result.
+
+Patch offsets and delta lengths use JavaScript UTF-16 units. Other language ports may count bytes or code points. Malformed strings containing isolated surrogate halves cannot always be serialized. Grapheme-aware comparisons require a runtime with `Intl.Segmenter`.
+
+## Verify
+
+```sh
+npm ci --ignore-scripts
+npm run build
+npm test
+```
+
+The tests run the original JavaScript harness against both builds, plus Unicode, conflict and revision cases. A deterministic round-trip test generates 2,000 input pairs. Edit [the uncompressed source](javascript/diff_match_patch_uncompressed.js), then rebuild the browser file.
+
+[Apache 2.0](LICENSE) · [Original authors](AUTHORS) · [Contribution notes](CONTRIBUTING.md)

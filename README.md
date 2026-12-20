@@ -6,9 +6,9 @@
 
 Compare visible characters, export old revision histories and apply text edits atomically in JavaScript.
 
-[Try the offline demo](#try-it) · [Recover saved patches](#recover-saved-patches) · [Test cases](test) · [中文说明](README.zh-CN.md) · [Report a problem](https://github.com/Zhang159515/grapheme-patch/issues/new)
+[**Live demo**](https://zhang159515.github.io/grapheme-patch/) · [Offline demo](#try-it) · [Recover saved patches](#recover-saved-patches) · [Regression tests](test) · [中文说明](README.zh-CN.md) · [Report a problem](https://github.com/Zhang159515/grapheme-patch/issues/new)
 
-A maintenance fork of [Google’s archived diff-match-patch](https://github.com/google/diff-match-patch/tree/62f2e689f498f9c92dbc588c58750addec9b1654). Changes cover JavaScript only. The original ports and [reference notes](UPSTREAM.md) remain available.
+A maintenance fork of [Google’s archived diff-match-patch](https://github.com/google/diff-match-patch/tree/62f2e689f498f9c92dbc588c58750addec9b1654). The algorithm changes cover JavaScript only. The original ports and [reference notes](UPSTREAM.md) remain available.
 
 ## What changes
 
@@ -23,7 +23,9 @@ See [upstream #59](https://github.com/google/diff-match-patch/issues/59), [#68](
 
 ## Try it
 
-Save the [single HTML file](docs/index.html) with GitHub’s **Download raw file** button and open it in a browser. You can also open `demos/grapheme.html` in a local checkout. Try the fourth preset to see the second edit fail, then restore the original. All processing stays local.
+[Simulate a conflict](https://zhang159515.github.io/grapheme-patch/#conflict). The second edit collides with a collaborator’s change. Press **Restore original** to replay both edits successfully. The text stays in your browser.
+
+Save the [single HTML file](docs/index.html) with GitHub’s **Download raw file** button and open it in a browser. You can also open `demos/grapheme.html` in a local checkout. The offline file uses the same engine.
 
 For Node.js, run this inside the checkout. There are no runtime dependencies.
 
@@ -56,7 +58,7 @@ console.log(dmp.patch_toText(restored));
 
 - `diff_main` keeps the classic interface. On well-formed strings, it repairs boundaries between the two code units of a surrogate pair.
 - `diff_graphemes` uses `Intl.Segmenter` and supports up to 63,488 distinct clusters per comparison. Text remains unnormalized. Pass the resulting tuples directly into `patch_make(before, diff)`.
-- `patch_applyExact` checks each hunk at its rolling `start2` offset. A conflict returns `{ok:false, text, index, offset, reason}`. The index and UTF-16 offset start at zero. A successful result means the recorded contexts matched. Uncovered text can still differ, and pure insertions can have no source context. Use a revision ID when the whole document must match.
+- `patch_applyExact` checks each hunk at its rolling `start2` offset. A conflict returns `{ok:false, text, index, offset, reason}`. The index and UTF-16 offset start at zero. A successful result means the recorded contexts matched. Uncovered text can still differ, and pure insertions can have no source context. Use a revision ID when the whole document must match. Pass an array and a receiving string or the call throws a TypeError. A malformed hunk returns a conflict, with a null offset if the hunk is missing.
 - `patch_apply` retains the original fuzzy behavior and returns per-hunk flags. Check them before using the result.
 
 Patch offsets and delta lengths use JavaScript UTF-16 units. Other language ports may count bytes or code points. Malformed strings containing isolated surrogate halves cannot always be serialized. Grapheme-aware comparisons require a runtime with `Intl.Segmenter`.

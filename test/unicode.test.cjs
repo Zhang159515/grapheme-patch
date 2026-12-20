@@ -104,3 +104,21 @@ test('2,000 deterministic randomized delta and patch round trips', () => {
     catch (error) { throw new Error(JSON.stringify({i, a, b}), {cause:error}); }
   }
 });
+
+test('strict replay always requires an array and a receiving string', () => {
+  assert.throws(() => dmp.patch_applyExact(null, 'doc'), /patch array/);
+  for (const value of [undefined, null, 42, {}]) {
+    assert.throws(() => dmp.patch_applyExact([], value), /receiving string/);
+  }
+});
+test('malformed or sparse late hunks cannot leave a partial edit', () => {
+  const head = dmp.patch_make('a', 'b')[0];
+  for (const diffs of [new Array(1), [{0: 1, 1: 'c'}], [[1,'c','extra']]]) {
+    const bad = {start1:0, start2:0, length1:0, length2:1, diffs};
+    assert.throws(() => dmp.patch_fromJSON([bad]), /Invalid patch/);
+    assert.deepEqual(dmp.patch_applyExact([head,bad], 'a'),
+      {ok:false, text:'a', index:1, offset:0, reason:'operation'});
+  }
+  assert.deepEqual(dmp.patch_applyExact([head, null], 'a'),
+    {ok:false, text:'a', index:1, offset:null, reason:'operation'});
+});

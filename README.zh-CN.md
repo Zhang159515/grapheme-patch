@@ -1,6 +1,6 @@
 # Grapheme Patch · 文字补丁
 
-[English](README.md) · [互动演示](demos/grapheme.html) · [回归测试](test) · [试用反馈](https://github.com/Zhang159515/grapheme-patch/issues/new)
+[English](README.md) · [在线试用](https://zhang159515.github.io/grapheme-patch/) · [直接模拟多人冲突](https://zhang159515.github.io/grapheme-patch/#conflict) · [回归测试](test) · [试用反馈](https://github.com/Zhang159515/grapheme-patch/issues/new)
 
 这是 Google 已归档项目 [diff-match-patch](https://github.com/google/diff-match-patch) 的 JavaScript 维护分支。原始语言版本和许可信息均保留。
 
@@ -25,6 +25,6 @@ console.log(dmp.patch_applyExact(patches, oldText));
 
 - `diff_graphemes` 以完整字素比较，支持带肤色的表情、旗帜、组合重音。依赖 `Intl.Segmenter`，每次比较最多 63,488 个不同字素。
 - `patch_fromJSON(历史记录, 原文)` 能恢复经 JSON 保存后丢失的方法。遇到旧版本截断的字符时，会用给出的原文核对并补足缺失的上下文。原文不匹配会报错。
-- `patch_applyExact` 逐段核对补丁覆盖的内容，遇到冲突返回未修改的文本、段序号和 UTF-16 偏移量，均从零开始。未覆盖的文本仍可能不同。若要核对整份文档，请同时核对修订版本号。
+- `patch_applyExact` 逐段核对补丁覆盖的内容，遇到冲突返回未修改的文本、段序号和 UTF-16 偏移量，均从零开始。未覆盖的文本仍可能不同。若要核对整份文档，请同时核对修订版本号。参数应为补丁数组和接收方字符串，类型错误会抛出 TypeError。
 
 执行 `npm ci --ignore-scripts`、`npm run build` 和 `npm test` 可复测源码、压缩版、历史修订和 2,000 组可复现的随机输入。

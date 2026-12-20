@@ -11,13 +11,16 @@ main,header>div{max-width:1060px;margin:auto;padding:0 30px}header{background:#1
 h1{font-size:clamp(28px,4.2vw,44px);line-height:1.2;letter-spacing:-1.5px;margin:36px 0 10px}h2{font-size:16px;margin:0}.sub{margin:0 0 22px;color:var(--grey)}
 button{border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:14px;padding:7px 14px;cursor:pointer}button:hover{border-color:#418673}button[aria-pressed=true],.primary{background:#13433f;color:white;border-color:#13433f}button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #2c9d82;outline-offset:2px}
 nav{margin-bottom:15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.box{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0;margin-bottom:15px}.box label{font-weight:650}.muted{color:var(--grey);font-size:13px;font-weight:400}
-textarea{resize:vertical;width:100%;min-height:78px;border:0;border-top:1px solid #e0e8e4;margin:10px 0 0;padding:12px 2px 4px;background:none;color:var(--ink);font:17px/1.6 inherit;font-family:inherit;font-size:17px;line-height:1.6}
+textarea{resize:vertical;width:100%;min-height:78px;border:0;border-top:1px solid #e0e8e4;margin:10px 0 0;padding:12px 2px 4px;background:none;color:var(--ink);font-family:inherit;font-size:17px;line-height:1.6}
 #diff{font-size:23px;line-height:1.9;margin:13px 0;white-space:pre-wrap;overflow-wrap:anywhere}ins,del{border-radius:5px;padding:3px 4px}ins{color:#005842;background:#d3f4d9;text-decoration:underline;text-underline-offset:6px}del{background:#ffe6dc;color:#973924;text-decoration-thickness:1px}.switch{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--grey)}
 input{accent-color:var(--teal);width:16px;height:16px}details{border-top:1px solid #e0e8e4;padding-top:12px}summary{cursor:pointer;color:var(--teal);font-size:14px}pre{font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:255px;overflow:auto;background:#153238;color:#defae6;padding:15px;border-radius:8px}
 #status{background:#e6f6ec;border-radius:8px;color:#00644a;padding:12px 14px;margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}#status.error{background:#fff0e7;color:#94391a}.tools{margin-top:8px}footer{padding:3px 0 36px;font-size:13px;color:var(--grey)}#stats{color:var(--grey);letter-spacing:0}
 @media(max-width:675px){.grid{display:block}main,header>div{padding:0 15px}.box{padding:15px}.brand{font-size:15px}h1{margin-top:26px}.tiny{font-size:11px}nav{gap:6px}button{padding:7px 10px}#diff{font-size:20px}}
+header a{color:#fff;text-underline-offset:4px}#lang{color:#fff;background:transparent;padding:4px 10px;font:14px system-ui}
+header>div{height:auto;min-height:62px;padding-block:9px}.links{display:flex;gap:16px;align-items:center;font-size:14px}
+@media(max-width:375px){.links{gap:8px;font-size:13px}#lang{padding:3px 6px}.brand{gap:6px}}
 </style>
-<header><div><span class="brand"><span class="icon" aria-hidden="true">±</span>Grapheme Patch</span><span class="tiny">JS &nbsp; / &nbsp; 本地运行</span></div></header>
+<header><div><span class="brand"><span class="icon" aria-hidden="true">±</span>Grapheme Patch</span><span class="links"><a href="https://github.com/Zhang159515/grapheme-patch" rel="noreferrer" target="_blank">GitHub ↗</a><button id="lang" lang="en">English</button></span></div></header>
 <main>
 <h1>一个表情，改了几处？</h1>
 <p class="sub">试着替换肤色、旗帜或组合重音，再把补丁应用到另一份文本，看看冲突发生在哪一段。</p>
@@ -29,11 +32,11 @@ input{accent-color:var(--teal);width:16px;height:16px}details{border-top:1px sol
 <textarea id="after" maxlength="12000" rows="2" spellcheck="false"></textarea></section>
 </div>
 <section class="box">
-<div class="row"><h2>差异预览</h2><label class="switch"><input type="checkbox" id="cluster" checked>按完整字素比较</label></div>
+<div class="row"><h2>差异预览</h2><label class="switch"><input type="checkbox" id="cluster" checked><span id="by-cluster">按完整字素比较</span></label></div>
 <div id="diff" aria-live="polite"></div>
 <details><summary id="stats"></summary><pre id="wire"></pre><button id="copy">复制补丁</button></details>
 </section>
-<section class="box"><div class="row"><label for="current">接收方当前文本</label><span class="muted">可直接修改，模拟其他人的编辑</span></div>
+<section class="box"><div class="row"><label for="current">接收方当前文本</label><span class="muted" id="hint">可直接修改，模拟其他人的编辑</span></div>
 <textarea id="current" rows="2" maxlength="12000" spellcheck="false"></textarea>
 <div class="tools"><button class="primary" id="apply">严格应用补丁</button><button id="reset">恢复为修改前</button></div>
 <div id="status" aria-live="polite"></div></section>
@@ -45,7 +48,7 @@ input{accent-color:var(--teal);width:16px;height:16px}details{border-top:1px sol
 const $ = id => document.getElementById(id);
 const engine = new diff_match_patch();
 engine.Diff_Timeout = 0.25;
-const samples = [
+const zhSamples = [
   ['早班交接 👩🏻‍💻 已完成 👍🏻','早班交接 👩🏽‍💻 已完成 👍🏽'],
   ['Café · 巴黎 🇫🇷   →   东京 🇯🇵','Cafe\u0301 · 巴黎 🇫🇷   →   京都 🇯🇵'],
   ['𠮷野家旁边的书店，周六见。','吉野家旁边的书店，周日见。'],
@@ -56,7 +59,40 @@ const samples = [
 const segmenter = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh',{granularity:'grapheme'});
 if (!segmenter) $("cluster").checked = false;
 if (!segmenter) $('cluster').disabled = true;
-let wire;
+const enSamples = [
+  ['Ready 👩🏻‍💻 for review 👍🏻','Ready 👩🏽‍💻 for review 👍🏽'],
+  ['Café · Paris 🇫🇷 to Tokyo 🇯🇵','Cafe\u0301 · Paris 🇫🇷 to Kyoto 🇯🇵'],
+  ['Meet at 𠮷 on Saturday.','Meet at 吉 on Sunday.'],
+  ['Send on Monday. Please attach all original data and charts. Contact Sam.',
+   'Send on Wednesday. Please attach all original data and charts. Contact Jo.',
+   'Send on Monday. Please attach all original data and charts. Contact Pat.']
+];
+let english = !navigator.language.toLowerCase().startsWith('zh');
+const tr = (zh,en) => english ? en : zh;
+const labels = {
+  'title':'Grapheme Patch · Interactive demo',
+  'h1':'What changed in this emoji?',
+  '.sub':'Compare complete characters. Try the conflict example to see what happens when someone else edits the same text.',
+  '[data-i="0"]':'Skin tones', '[data-i="1"]':'Accents & flags',
+  '[data-i="2"]':'Rare characters', '[data-i="3"]':'Editing conflict',
+  '[for="before"]':'Before', '[for="after"]':'After',
+  'h2':'Changes', '#by-cluster':'Keep graphemes intact',
+  '[for="current"]':'Receiving text', '#hint':'Edit this to simulate a collaborator’s changes',
+  '#apply':'Apply exact patch', '#reset':'Restore original',
+  'footer':'Text stays in your browser. Only the regions covered by the patch must match. Other edits are preserved.'
+};
+const elements = Object.entries(labels).map(([selector,en]) => {
+  const el = document.querySelector(selector);
+  return {el, zh:el.textContent, en};
+});
+function translate() {
+  document.documentElement.lang = tr('zh-CN','en');
+  for (const {el,zh,en} of elements) el.textContent = tr(zh,en);
+  document.querySelector('nav').setAttribute('aria-label',tr('示例','Examples'));
+  $('lang').textContent = tr('English','中文');
+  $('lang').lang = tr('en','zh-CN');
+}
+let wire, preset, edited = false;
 function status(text, error=false) {
   $('status').textContent = text;
   $('status').className = error ? 'error' : '';
@@ -64,16 +100,16 @@ function status(text, error=false) {
 function apply() {
   if (wire === null) return;
   const result = engine.patch_applyExact(engine.patch_fromText(wire),$('current').value);
-  if (result.ok) status('应用成功  ·  ' + (result.text || '（空文本）'));
-  else status('第 ' + (result.index+1) + ' 段冲突  ·  UTF-16 偏移 ' + result.offset + '  ·  已完整保留接收方原文。',true);
+  if (result.ok) status(tr('应用成功  ·  ','Applied  ·  ') + (result.text || tr('（空文本）','(empty text)')));
+  else status(tr('第 ' + (result.index+1) + ' 段冲突  ·  UTF-16 偏移 ' + result.offset + '  ·  已完整保留接收方原文。', 'Conflict in hunk ' + (result.index+1) + '  ·  UTF-16 offset ' + result.offset + '  ·  No edits applied. The receiving text is intact.'),true);
 }
 function update() {
   const a=$('before').value,b=$('after').value;
   $('diff').replaceChildren();
-  $('copy').textContent='复制补丁';
+  $('copy').textContent=tr('复制补丁','Copy patch');
   try {
     [a,b].forEach((text,i) => {
-      $('n'+(i+1)).textContent = (segmenter ? Array.from(segmenter.segment(text)).length+' 个字素  ·  ' : '') + text.length+' UTF-16 单元';
+      $('n'+(i+1)).textContent = (segmenter ? Array.from(segmenter.segment(text)).length+tr(' 个字素  ·  ',' graphemes  ·  ') : '') + text.length+tr(' UTF-16 单元',' UTF-16 units');
     });
     const diff = $('cluster').checked ? engine.diff_graphemes(a,b) : engine.diff_main(a,b);
     for (const [op,value] of diff) {
@@ -83,34 +119,45 @@ function update() {
     }
     const patches = engine.patch_make(a,diff);
     wire = engine.patch_toText(patches);
-    $('wire').textContent = wire || '（无修改）';
-    $('stats').textContent = '查看补丁原文  ·  '+patches.length+' 段  ·  '+new TextEncoder().encode(wire).length+' 字节';
+    $('wire').textContent = wire || tr('（无修改）','(no changes)');
+    $('stats').textContent = tr('查看补丁原文  ·  ','View patch  ·  ')+patches.length+tr(' 段  ·  ',' hunks  ·  ')+new TextEncoder().encode(wire).length+tr(' 字节',' bytes');
     $('copy').disabled = !wire;
     apply();
   } catch (error) {
     wire = null;
-    $('stats').textContent = '无法生成补丁';
+    $('stats').textContent = tr('无法生成补丁','Unable to build patch');
     $('wire').textContent = '';
     $('copy').disabled = true;
     status(error.message, true);
   }
 }
 function choose(i) {
-  const [a,b,c]=samples[i];
+  preset = i; edited = false;
+  const [a,b,c]=tr(zhSamples,enSamples)[i];
   $('before').value=a; $('after').value=b; $('current').value=c===undefined?a:c;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-pressed', String(Number(button.dataset.i)===i)));
   update();
 }
+for (const id of ['before','after','current']) {
+  $(id).addEventListener('input', () => { edited = true; });
+}
+$('lang').onclick = () => {
+  english = !english;
+  translate();
+  if (edited) update();
+  else choose(preset);
+};
 $('before').oninput = () => { $('current').value = $('before').value; update(); };
 $('after').oninput = $('cluster').onchange = update;
-$('current').oninput = () => status('点击“严格应用补丁”检查当前版本。');
+$('current').oninput = () => status(tr('点击“严格应用补丁”检查当前版本。','Select “Apply exact patch” to check the current version.'));
 $('apply').onclick = apply;
-$('reset').onclick = () => { $('current').value = $('before').value; apply(); };
+$('reset').onclick = () => { edited = true; $('current').value = $('before').value; apply(); };
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(wire); $('copy').textContent='已复制'; }
-  catch (_) { const r=document.createRange(); r.selectNodeContents($('wire')); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); $('copy').textContent='已选中，请手动复制'; }
+  try { await navigator.clipboard.writeText(wire); $('copy').textContent=tr('已复制','Copied'); }
+  catch (_) { const r=document.createRange(); r.selectNodeContents($('wire')); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); $('copy').textContent=tr('已选中，请手动复制','Selected. Copy the selection manually.'); }
 };
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>choose(Number(b.dataset.i)));
-choose(0);
+translate();
+choose(location.hash === '#conflict' ? 3 : 0);
 </script>
 </html>

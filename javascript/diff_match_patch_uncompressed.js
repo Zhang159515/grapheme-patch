@@ -1703,26 +1703,38 @@ diff_match_patch.prototype.match_alphabet_ = function(pattern) {
 
 //  PATCH FUNCTIONS
 
+// Check every index. Array.some would silently skip holes in saved diffs.
+function validDiffs(diffs) {
+  if (!Array.isArray(diffs)) return false;
+  for (var j = 0; j < diffs.length; j++) {
+    var d = diffs[j];
+    if (!Array.isArray(d) || d.length !== 2 ||
+        (d[0] !== 0 && d[0] !== 1 && d[0] !== -1) ||
+        typeof d[1] !== 'string') return false;
+  }
+  return true;
+}
+
 /**
  * Apply rolling hunks at their recorded UTF-16 positions, or return the
  * original string and first conflicting hunk. This checks local context,
  * not document identity. A pure insertion can have no source context.
  */
 diff_match_patch.prototype.patch_applyExact = function(patches, text) {
+  if (!Array.isArray(patches)) throw new TypeError('Expected a patch array');
+  if (typeof text !== 'string') throw new TypeError('Expected a receiving string');
   var result = text;
   function conflict(index, offset, reason) {
     return {ok: false, text: text, index: index, offset: offset, reason: reason};
   }
   for (var i = 0; i < patches.length; i++) {
     var p = patches[i];
+    if (!p || typeof p !== 'object') return conflict(i, null, 'operation');
     var at = p.start2;
     if (!Number.isSafeInteger(at) || at < 0 || at > result.length) {
       return conflict(i, at, 'offset');
     }
-    if (!Array.isArray(p.diffs) || p.diffs.some(function(d) {
-      return !d || (d[0] !== 0 && d[0] !== 1 && d[0] !== -1) ||
-             typeof d[1] !== 'string';
-    })) return conflict(i, at, 'operation');
+    if (!validDiffs(p.diffs)) return conflict(i, at, 'operation');
     var source = this.diff_text1(p.diffs);
     var target = this.diff_text2(p.diffs);
     if (source.length !== p.length1 || target.length !== p.length2) {
@@ -2235,12 +2247,11 @@ diff_match_patch.prototype.patch_fromJSON = function(saved, base) {
   var patches = [];
   for (var i = 0; i < values.length; i++) {
     var value = values[i];
-    if (!value || !Array.isArray(value.diffs) ||
+    if (!value || !validDiffs(value.diffs) ||
         ![value.start1, value.start2, value.length1, value.length2].every(
-            function(n) { return Number.isSafeInteger(n) && n >= 0; }) ||
-        value.diffs.some(function(d) {
-          return !d || ![-1, 0, 1].includes(d[0]) || typeof d[1] != 'string';
-        })) throw new TypeError('Invalid patch at index ' + i);
+            function(n) { return Number.isSafeInteger(n) && n >= 0; })) {
+      throw new TypeError('Invalid patch at index ' + i);
+    }
     var p = this.patch_deepCopy([value])[0];
     var at = p.start2;
     var source = this.diff_text1(p.diffs);

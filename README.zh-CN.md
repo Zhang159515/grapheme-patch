@@ -8,7 +8,7 @@
 
 编辑器记录修订时，把 🅱 改成 🅰，原版可能在导出补丁时抛出 `URIError`。把 `🧮 **a` 最后的字母删掉，也可能因为补丁向左截取上下文时只截到半个字符而失败。这个版本修复了这两条路径。
 
-在浏览器里打开下载文件中的 `demos/grapheme.html` 即可试用。选“多人编辑冲突”，第二处修改会遇到别人已经改过的联系人。严格模式会保留接收方整份原文，点“恢复为修改前”即可验证成功路径。
+直接打开[多人编辑冲突](https://zhang159515.github.io/grapheme-patch/#conflict)，或在下载的仓库中打开 `docs/index.html`，选择“多人编辑冲突”。第二处修改会遇到别人已经改过的联系人。冲突提示下方显示接收方改过的内容。手动编辑接收方文本后，改动“修改前”也会保留这份独立草稿。点击“恢复为修改前”可重新同步并验证成功路径。文本留在本机浏览器内。
 
 ## 最小示例
 
@@ -22,6 +22,20 @@ const changes = dmp.diff_graphemes(oldText, '交接 👩🏽‍💻');
 const patches = dmp.patch_make(oldText, changes);
 console.log(dmp.patch_applyExact(patches, oldText));
 ```
+
+在与本仓库同级的应用目录中，可以通过 `npm install --install-links --ignore-scripts ../grapheme-patch` 安装，再导入 `@zhang159515/grapheme-patch`。
+
+## 跨系统导入补丁
+
+`patch_fromText` 支持用 LF、CRLF 或两者混合分行的补丁文件，也接受开头的 BOM。正文中编码为 `%0D%0A` 的换行会原样保留。导出仍用 LF。遇到文件头、操作符或转义语法错误时，`error.lineNumber` 会返回从 1 开始的行号，错误消息不回显补丁正文。
+
+```js
+const wire = dmp.patch_toText(patches);
+const edits = dmp.patch_fromText(wire.replaceAll('\n', '\r\n'));
+console.log(dmp.patch_applyExact(edits, oldText).text); // 交接 👩🏽‍💻
+```
+
+## 接口说明
 
 - `diff_graphemes` 以完整字素比较，支持带肤色的表情、旗帜、组合重音。依赖 `Intl.Segmenter`，每次比较最多 63,488 个不同字素。
 - `patch_fromJSON(历史记录, 原文)` 能恢复经 JSON 保存后丢失的方法。遇到旧版本截断的字符时，会用给出的原文核对并补足缺失的上下文。原文不匹配会报错。

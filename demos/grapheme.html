@@ -18,6 +18,9 @@ input{accent-color:var(--teal);width:16px;height:16px}details{border-top:1px sol
 @media(max-width:675px){.grid{display:block}main,header>div{padding:0 15px}.box{padding:15px}.brand{font-size:15px}h1{margin-top:26px}.tiny{font-size:11px}nav{gap:6px}button{padding:7px 10px}#diff{font-size:20px}}
 header a{color:#fff;text-underline-offset:4px}#lang{color:#fff;background:transparent;padding:4px 10px;font:14px system-ui}
 header>div{height:auto;min-height:62px;padding-block:9px}.links{display:flex;gap:16px;align-items:center;font-size:14px}
+#receiving-edits{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+#receiving-edits p{margin:3px 0 8px}
+#other-diff{font-size:17px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;max-height:14em;overflow:auto;padding:4px 0}
 @media(max-width:375px){.links{gap:8px;font-size:13px}#lang{padding:3px 6px}.brand{gap:6px}}
 </style>
 <header><div><span class="brand"><span class="icon" aria-hidden="true">±</span>Grapheme Patch</span><span class="links"><a href="https://github.com/Zhang159515/grapheme-patch" rel="noreferrer" target="_blank">GitHub ↗</a><button id="lang" lang="en">English</button></span></div></header>
@@ -39,7 +42,12 @@ header>div{height:auto;min-height:62px;padding-block:9px}.links{display:flex;gap
 <section class="box"><div class="row"><label for="current">接收方当前文本</label><span class="muted" id="hint">可直接修改，模拟其他人的编辑</span></div>
 <textarea id="current" rows="2" maxlength="12000" spellcheck="false"></textarea>
 <div class="tools"><button class="primary" id="apply">严格应用补丁</button><button id="reset">恢复为修改前</button></div>
-<div id="status" aria-live="polite"></div></section>
+<div id="status" aria-live="polite"></div>
+<div id="receiving-edits" hidden>
+<h2 id="other-title">接收方改了什么？</h2>
+<p class="muted" id="legend">对照整份原文。删除线表示原文中删去的内容，下划线表示接收方新增的内容。</p>
+<div id="other-diff" role="region" aria-labelledby="other-title" tabindex="0"></div>
+</div></section>
 <footer>全部计算在浏览器中完成。严格模式逐段核对补丁覆盖的内容。未覆盖的区域可以保留接收方已有的修改。</footer>
 </main>
 <script src="../javascript/diff_match_patch.js"></script>
@@ -79,6 +87,8 @@ const labels = {
   'h2':'Changes', '#by-cluster':'Keep graphemes intact',
   '[for="current"]':'Receiving text', '#hint':'Edit this to simulate a collaborator’s changes',
   '#apply':'Apply exact patch', '#reset':'Restore original',
+  '#other-title':'What changed on the receiving side?',
+  '#legend':'Compared with the full original. Strikethrough marks deletions and underlining marks additions.',
   'footer':'Text stays in your browser. Only the regions covered by the patch must match. Other edits are preserved.'
 };
 const elements = Object.entries(labels).map(([selector,en]) => {
@@ -92,16 +102,33 @@ function translate() {
   $('lang').textContent = tr('English','中文');
   $('lang').lang = tr('en','zh-CN');
 }
-let wire, preset, edited = false;
+let wire, preset, edited = false, followOriginal = true;
 function status(text, error=false) {
+  $('receiving-edits').hidden = true;
+  $('other-diff').replaceChildren();
   $('status').textContent = text;
   $('status').className = error ? 'error' : '';
+}
+function showChanges(id, a, b) {
+  const diff = $('cluster').checked ? engine.diff_graphemes(a,b) : engine.diff_main(a,b);
+  const content = document.createDocumentFragment();
+  for (const [op,value] of diff) {
+    const span = document.createElement(op === 0 ? 'span' : op === 1 ? 'ins' : 'del');
+    span.textContent = value;
+    content.append(span);
+  }
+  $(id).replaceChildren(content);
+  return diff;
 }
 function apply() {
   if (wire === null) return;
   const result = engine.patch_applyExact(engine.patch_fromText(wire),$('current').value);
   if (result.ok) status(tr('应用成功  ·  ','Applied  ·  ') + (result.text || tr('（空文本）','(empty text)')));
-  else status(tr('第 ' + (result.index+1) + ' 段冲突  ·  UTF-16 偏移 ' + result.offset + '  ·  已完整保留接收方原文。', 'Conflict in hunk ' + (result.index+1) + '  ·  UTF-16 offset ' + result.offset + '  ·  No edits applied. The receiving text is intact.'),true);
+  else {
+    status(tr('第 ' + (result.index+1) + ' 段冲突  ·  UTF-16 偏移 ' + result.offset + '  ·  已完整保留接收方原文。', 'Conflict in hunk ' + (result.index+1) + '  ·  UTF-16 offset ' + result.offset + '  ·  No edits applied. The receiving text is intact.'),true);
+    showChanges('other-diff', $('before').value, $('current').value);
+    $('receiving-edits').hidden = false;
+  }
 }
 function update() {
   const a=$('before').value,b=$('after').value;
@@ -111,12 +138,7 @@ function update() {
     [a,b].forEach((text,i) => {
       $('n'+(i+1)).textContent = (segmenter ? Array.from(segmenter.segment(text)).length+tr(' 个字素  ·  ',' graphemes  ·  ') : '') + text.length+tr(' UTF-16 单元',' UTF-16 units');
     });
-    const diff = $('cluster').checked ? engine.diff_graphemes(a,b) : engine.diff_main(a,b);
-    for (const [op,value] of diff) {
-      const span = document.createElement(op === 0 ? 'span' : op === 1 ? 'ins' : 'del');
-      span.textContent = value;
-      $('diff').append(span);
-    }
+    const diff = showChanges('diff', a, b);
     const patches = engine.patch_make(a,diff);
     wire = engine.patch_toText(patches);
     $('wire').textContent = wire || tr('（无修改）','(no changes)');
@@ -134,6 +156,7 @@ function update() {
 function choose(i) {
   preset = i; edited = false;
   const [a,b,c]=tr(zhSamples,enSamples)[i];
+  followOriginal = c === undefined;
   $('before').value=a; $('after').value=b; $('current').value=c===undefined?a:c;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-pressed', String(Number(button.dataset.i)===i)));
   update();
@@ -147,11 +170,22 @@ $('lang').onclick = () => {
   if (edited) update();
   else choose(preset);
 };
-$('before').oninput = () => { $('current').value = $('before').value; update(); };
+$('before').oninput = () => {
+  if (followOriginal) $('current').value = $('before').value;
+  update();
+};
 $('after').oninput = $('cluster').onchange = update;
-$('current').oninput = () => status(tr('点击“严格应用补丁”检查当前版本。','Select “Apply exact patch” to check the current version.'));
+$('current').oninput = () => {
+  followOriginal = false;
+  status(tr('点击“严格应用补丁”检查当前版本。','Select “Apply exact patch” to check the current version.'));
+};
 $('apply').onclick = apply;
-$('reset').onclick = () => { edited = true; $('current').value = $('before').value; apply(); };
+$('reset').onclick = () => {
+  edited = true;
+  followOriginal = true;
+  $('current').value = $('before').value;
+  apply();
+};
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(wire); $('copy').textContent=tr('已复制','Copied'); }
   catch (_) { const r=document.createRange(); r.selectNodeContents($('wire')); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); $('copy').textContent=tr('已选中，请手动复制','Selected. Copy the selection manually.'); }

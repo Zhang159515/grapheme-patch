@@ -2304,6 +2304,8 @@ diff_match_patch.prototype.patch_toText = function(patches) {
 
 /**
  * Parse a textual representation of patches and return a list of Patch objects.
+ * Transport lines can use LF or CRLF. Document line breaks are URI-encoded.
+ * Syntax errors carry a one-based lineNumber without quoting document text.
  * @param {string} textline Text representation of patches.
  * @return {!Array.<!diff_match_patch.patch_obj>} Array of Patch objects.
  * @throws {!Error} If invalid input.
@@ -2313,13 +2315,18 @@ diff_match_patch.prototype.patch_fromText = function(textline) {
   if (!textline) {
     return patches;
   }
-  var text = textline.split('\n');
+  var text = textline.replace(/^\uFEFF/, '').split(/\r?\n/);
   var textPointer = 0;
+  function syntaxError(message) {
+    var error = new Error(message + ' at line ' + (textPointer + 1));
+    error.lineNumber = textPointer + 1;
+    return error;
+  }
   var patchHeader = /^@@ -(\d+),?(\d*) \+(\d+),?(\d*) @@$/;
   while (textPointer < text.length) {
     var m = text[textPointer].match(patchHeader);
     if (!m) {
-      throw new Error('Invalid patch string: ' + text[textPointer]);
+      throw syntaxError('Invalid patch string');
     }
     var patch = new diff_match_patch.patch_obj();
     patches.push(patch);
@@ -2352,7 +2359,7 @@ diff_match_patch.prototype.patch_fromText = function(textline) {
         var line = decodeURI(text[textPointer].substring(1));
       } catch (ex) {
         // Malformed URI sequence.
-        throw new Error('Illegal escape in patch_fromText: ' + line);
+        throw syntaxError('Illegal escape in patch_fromText');
       }
       if (sign == '-') {
         // Deletion.
@@ -2369,8 +2376,7 @@ diff_match_patch.prototype.patch_fromText = function(textline) {
       } else if (sign === '') {
         // Blank line?  Whatever.
       } else {
-        // WTF?
-        throw new Error('Invalid patch mode "' + sign + '" in: ' + line);
+        throw syntaxError('Invalid patch mode');
       }
       textPointer++;
     }

@@ -6,7 +6,7 @@
 
 Compare visible characters, export old revision histories and apply text edits atomically in JavaScript.
 
-[**Live demo**](https://zhang159515.github.io/grapheme-patch/) · [Offline demo](#try-it) · [Recover saved patches](#recover-saved-patches) · [Regression tests](test) · [中文说明](README.zh-CN.md) · [Report a problem](https://github.com/Zhang159515/grapheme-patch/issues/new)
+[**See a conflict**](https://zhang159515.github.io/grapheme-patch/#conflict) · [Compare emoji](https://zhang159515.github.io/grapheme-patch/) · [Offline demo](#try-it) · [Recover saved patches](#recover-saved-patches) · [Regression tests](test) · [中文说明](README.zh-CN.md) · [Report a problem](https://github.com/Zhang159515/grapheme-patch/issues/new)
 
 A maintenance fork of [Google’s archived diff-match-patch](https://github.com/google/diff-match-patch/tree/62f2e689f498f9c92dbc588c58750addec9b1654). The algorithm changes cover JavaScript only. The original ports and [reference notes](UPSTREAM.md) remain available.
 
@@ -18,12 +18,13 @@ A maintenance fork of [Google’s archived diff-match-patch](https://github.com/
 | Remove the last `a` in `🧮 **a` | The context starts inside the emoji | Context includes the full pair |
 | Change 👩🏻‍💻 to 👩🏽‍💻 | A code-unit diff may split the visible character | `diff_graphemes` returns a complete deletion and insertion |
 | A collaborator changed the second hunk | Fuzzy replay can apply individual hunks | `patch_applyExact` returns the original on any conflict |
+| A patch file was saved with Windows line endings | The header fails to parse | Import LF or CRLF, preserving line breaks inside edits |
 
 See [upstream #59](https://github.com/google/diff-match-patch/issues/59), [#68](https://github.com/google/diff-match-patch/issues/68) and [#149](https://github.com/google/diff-match-patch/issues/149).
 
 ## Try it
 
-[Simulate a conflict](https://zhang159515.github.io/grapheme-patch/#conflict). The second edit collides with a collaborator’s change. Press **Restore original** to replay both edits successfully. The text stays in your browser.
+[Simulate a conflict](https://zhang159515.github.io/grapheme-patch/#conflict). The second edit collides with a collaborator’s change. Compare their edits with the original below the conflict message. Change **Before** and the independent receiving draft stays intact. Press **Restore original** to sync it with **Before** and retry. All text stays in your browser.
 
 Save the [single HTML file](docs/index.html) with GitHub’s **Download raw file** button and open it in a browser. You can also open `demos/grapheme.html` in a local checkout. The offline file uses the same engine.
 
@@ -40,7 +41,17 @@ const result = dmp.patch_applyExact(dmp.patch_fromText(wire), before);
 console.log(result); // { ok: true, text: 'Review 👩🏽‍💻' }
 ```
 
-In another project, install a checkout with `npm install ./grapheme-patch` and import `@zhang159515/grapheme-patch`. The package is distributed from source.
+In a sibling project, run `npm install --install-links --ignore-scripts ../grapheme-patch` and import `@zhang159515/grapheme-patch`. The package is distributed from source.
+
+## Import a patch file
+
+`patch_fromText` accepts LF, CRLF, mixed record separators and an optional leading BOM. Encoded line breaks such as `%0D%0A` still belong to the document. Exports use LF. Header, operation and URI syntax errors include a one-based `error.lineNumber` without echoing the patch contents.
+
+```js
+const windowsFile = wire.replaceAll('\n', '\r\n');
+const edits = dmp.patch_fromText(windowsFile);
+console.log(dmp.patch_applyExact(edits, before).text === after); // true
+```
 
 ## Recover saved patches
 

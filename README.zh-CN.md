@@ -6,7 +6,7 @@
 
 ## 什么时候有用
 
-编辑器记录修订时，把 🅱 改成 🅰，原版可能在导出补丁时抛出 `URIError`。把 `🧮 **a` 最后的字母删掉，也可能因为补丁向左截取上下文时只截到半个字符而失败。这个版本修复了这两条路径。
+编辑器记录修订时，把 🅱 改成 🅰，原版可能在导出补丁时抛出 `URIError`。这个版本会保留完整字符。
 
 直接打开[多人编辑冲突](https://zhang159515.github.io/grapheme-patch/#conflict)，或在下载的仓库中打开 `docs/index.html`，选择“多人编辑冲突”。第二处修改会遇到别人已经改过的联系人。冲突提示下方显示接收方改过的内容。手动编辑接收方文本后，改动“修改前”也会保留这份独立草稿。点击“恢复为修改前”可重新同步并验证成功路径。文本留在本机浏览器内。
 
@@ -24,6 +24,19 @@ console.log(dmp.patch_applyExact(patches, oldText));
 ```
 
 在与本仓库同级的应用目录中，可以通过 `npm install --install-links --ignore-scripts ../grapheme-patch` 安装，再导入 `@zhang159515/grapheme-patch`。
+
+## 导出补丁时遇到 `URIError: URI malformed`
+
+删除 `🧮 **a` 末尾的字母时，原版 JavaScript 库可能从表情字符中间截取补丁上下文，导致 `patch_toText` 在调用 `encodeURI` 时失败。见[上游问题 #149](https://github.com/google/diff-match-patch/issues/149)。在本仓库根目录运行以下代码，即可检查导出、导入和应用后的文本。
+
+```js
+const Patch = require('.');
+const editor = new Patch();
+const original = '🧮 **a';
+const encoded = editor.patch_toText(editor.patch_make(original, '🧮 **'));
+const importedPatch = editor.patch_fromText(encoded);
+console.log(editor.patch_applyExact(importedPatch, original)); // { ok: true, text: '🧮 **' }
+```
 
 ## 跨系统导入补丁
 

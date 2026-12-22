@@ -43,6 +43,19 @@ console.log(result); // { ok: true, text: 'Review 👩🏽‍💻' }
 
 In a sibling project, run `npm install --install-links --ignore-scripts ../grapheme-patch` and import `@zhang159515/grapheme-patch`. The package is distributed from source.
 
+## Fix `URIError: URI malformed` when exporting a patch
+
+Deleting the final letter in `🧮 **a` can make the original JavaScript library start a patch halfway through the emoji. Calling `patch_toText` then fails in `encodeURI` ([upstream #149](https://github.com/google/diff-match-patch/issues/149)). Run this example from the repository root to check the full export and import cycle.
+
+```js
+const Patch = require('.');
+const editor = new Patch();
+const original = '🧮 **a';
+const encoded = editor.patch_toText(editor.patch_make(original, '🧮 **'));
+const importedPatch = editor.patch_fromText(encoded);
+console.log(editor.patch_applyExact(importedPatch, original)); // { ok: true, text: '🧮 **' }
+```
+
 ## Import a patch file
 
 `patch_fromText` accepts LF, CRLF, mixed record separators and an optional leading BOM. Encoded line breaks such as `%0D%0A` still belong to the document. Exports use LF. Header, operation and URI syntax errors include a one-based `error.lineNumber` without echoing the patch contents.

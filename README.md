@@ -24,7 +24,9 @@ See [upstream #59](https://github.com/google/diff-match-patch/issues/59), [#68](
 
 ## Try it
 
-[Simulate a conflict](https://zhang159515.github.io/grapheme-patch/#conflict). The second edit collides with a collaborator’s change. Compare their edits with the original below the conflict message. Change **Before** and the independent receiving draft stays intact. Press **Restore original** to sync it with **Before** and retry. All text stays in your browser.
+[Simulate a conflict](https://zhang159515.github.io/grapheme-patch/#conflict). The second edit collides with a collaborator’s change. Compare their edits with the original below the conflict message.
+
+Change the name in **Receiving text**, switch to **Skin tones**, then return to **Editing conflict**. Your three fields are still there. Each example keeps a separate draft in memory until you reload the page. **Restore original** makes **Receiving text** follow **Before** again for just that example. All text stays in your browser.
 
 Save the [single HTML file](docs/index.html) with GitHub’s **Download raw file** button and open it in a browser. You can also open `demos/grapheme.html` in a local checkout. The offline file uses the same engine.
 
